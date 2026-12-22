@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STL Viewer XR</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0d1117; font-family: system-ui, sans-serif; color: #fff; overflow: hidden; }
+  #bar { position: fixed; top: 0; left: 0; right: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+         padding: 10px 12px; background: rgba(13,17,23,.78); z-index: 10; font-size: 14px; }
+  #bar a { color: #8ab4ff; text-decoration: none; margin-right: 6px; }
+  button, .btn, select { font: inherit; padding: 9px 14px; border-radius: 10px; border: 1.5px solid #fff; background: rgba(0,0,0,.5);
+         color: #fff; cursor: pointer; }
+  button:disabled { opacity: .35; cursor: not-allowed; }
+  label.chk { display: flex; align-items: center; gap: 6px; }
+  input[type=file] { display: none; }
+  #msg { position: fixed; bottom: 14px; left: 0; right: 0; text-align: center; font-size: 14px; opacity: .85; z-index: 10; padding: 0 12px; pointer-events: none; }
+  #drop { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; font-size: 28px;
+          background: rgba(30,60,120,.6); z-index: 20; pointer-events: none; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="bar">
+  <a href="../../index.html">&larr; Apps</a>
+  <label class="btn">Open STL<input id="file" type="file" accept=".stl,model/stl,application/sla" multiple></label>
+  <select id="list" title="Loaded models"></select>
+  <label class="chk"><input id="chkWire" type="checkbox"> Wireframe</label>
+  <label class="chk"><input id="chkSpin" type="checkbox"> Auto-spin</label>
+  <label class="chk"><input id="chkReal" type="checkbox"> Real size (1 unit = 1 mm)</label>
+  <button id="btnVR" disabled>Enter VR</button>
+  <button id="btnAR" disabled>Enter Passthrough (MR)</button>
+</div>
+<div id="msg">Checking for VR support...</div>
+<div id="drop">Drop STL file(s) here</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
+import { XRHandModelFactory } from 'three/addons/webxr/XRHandModelFactory.js';
+
+const $ = (id) => document.getElementById(id);
+const DEFAULT_SIZE = 0.35;           // meters: longest side when floating in front of you
+const MIN_SIZE = 0.02, MAX_SIZE = 6; // scale limits (meters)
+const PINCH_ON = 0.025, PINCH_OFF = 0.045;
+
+// ---------- Renderer / scene ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.xr.enabled = true;
+renderer.xr.setReferenceSpaceType('local-floor');
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const BG = new THREE.Color(0x0d1117);
+scene.background = BG;
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.01, 100);
+camera.position.set(0, 1.4, 0.7);
+scene.add(camera);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 0.8));
+const key = new THREE.DirectionalLight(0xffffff, 1.6);
+key.position.set(1.5, 3, 2);
+scene.add(key);
+
+// Floor grid (hidden in passthrough)
+const env = new THREE.Group();
+env.add(new THREE.GridHelper(20, 40, 0x4466aa, 0x223355));
+scene.add(env);
+
+// ---------- Model holder ----------
+// holder = what you grab/move/rotate/scale. mesh = STL, normalised so the longest side is 1 unit.
+const holder = new THREE.Group();
+holder.position.set(0, 1.3, -0.6);
+holder.scale.setScalar(DEFAULT_SIZE);
+scene.add(holder);
+
+const material = new THREE.MeshStandardMaterial({ color: 0xb9c6d8, metalness: 0.45, roughness: 0.35, side: THREE.DoubleSide });
+let mesh = null;
+let current = null;      // { name, geometry, tris, dims:[x,y,z] mm, maxDim, radius }
+const models = [];       // { name, geometry }
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.target.copy(holder.position);
+
+function processGeometry(geo) {
+  geo.computeBoundingBox();
+  const tris = (geo.index ? geo.index.count : geo.attributes.position.count) / 3;
+  let g = geo;
+  if (tris < 400000) { try { g = toCreasedNormals(geo, Math.PI / 6); } catch (e) { g = geo; } }
+  if (!g.attributes.normal) g.computeVertexNormals();
+  g.computeBoundingBox();
+  const bb = g.boundingBox, size = new THREE.Vector3(), center = new THREE.Vector3();
+  bb.getSize(size); bb.getCenter(center);
+  const maxDim = Math.max(size.x, size.y, size.z) || 1;
+  g.translate(-center.x, -center.y, -center.z);
+  g.scale(1 / maxDim, 1 / maxDim, 1 / maxDim);
+  g.computeBoundingSphere();
+  return { geometry: g, tris, dims: [size.x, size.y, size.z], maxDim, radius: g.boundingSphere.radius };
+}
+
+function addModel(name, rawGeo, select = true) {
+  const m = { name, ...processGeometry(rawGeo) };
+  models.push(m);
+  const o = document.createElement('option');
+  o.value = models.length - 1; o.textContent = name;
+  $('list').appendChild(o);
+  if (select) showModel(models.length - 1);
+}
+
+function showModel(i) {
+  current = models[i];
+  $('list').value = i;
+  if (mesh) holder.remove(mesh);
+  mesh = new THREE.Mesh(current.geometry, material);
+  holder.add(mesh);
+  applySize();
+  drawHud();
+  setMsg(`${current.name} - ${fmtDims()}`);
+}
+
+function cycleModel(d) {
+  if (models.length < 2) return;
+  const i = models.indexOf(current);
+  showModel((i + d + models.length) % models.length);
+}
+
+// ---------- Loading ----------
+const stl = new STLLoader();
+function loadBuffer(name, buf) {
+  try { addModel(name.replace(/\.stl$/i, ''), stl.parse(buf)); }
+  catch (e) { setMsg('Could not read ' + name + ': ' + e.message); }
+}
+async function loadFiles(files) {
+  for (const f of files) {
+    if (!/\.stl$/i.test(f.name)) { setMsg(f.name + ' is not an .stl file'); continue; }
+    loadBuffer(f.name, await f.arrayBuffer());
+  }
+}
+async function loadUrl(url) {
+  try {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    loadBuffer(url.split('/').pop().split('?')[0] || 'model.stl', await r.arrayBuffer());
+  } catch (e) { setMsg('Could not load ' + url + ': ' + e.message); }
+}
+$('file').addEventListener('change', (e) => { loadFiles(e.target.files); e.target.value = ''; });
+addEventListener('dragover', (e) => { e.preventDefault(); $('drop').style.display = 'flex'; });
+addEventListener('dragleave', () => { $('drop').style.display = 'none'; });
+addEventListener('drop', (e) => { e.preventDefault(); $('drop').style.display = 'none'; loadFiles(e.dataTransfer.files); });
+$('list').addEventListener('change', (e) => showModel(+e.target.value));
+
+// Built-in samples so there's always something to look at
+function makeGear() {
+  const teeth = 14, ro = 1, ri = 0.82, s = new THREE.Shape();
+  for (let i = 0; i < teeth * 4; i++) {
+    const a = (i / (teeth * 4)) * Math.PI * 2, r = (i % 4 < 2) ? ro : ri;
+    i ? s.lineTo(Math.cos(a) * r, Math.sin(a) * r) : s.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  const hole = new THREE.Path(); hole.absarc(0, 0, 0.3, 0, Math.PI * 2, true); s.holes.push(hole);
+  const g = new THREE.ExtrudeGeometry(s, { depth: 0.35, bevelEnabled: false, curveSegments: 24 });
+  return g.toNonIndexed();
+}
+addModel('Sample gear', makeGear(), false);
+addModel('Sample torus knot', new THREE.TorusKnotGeometry(0.6, 0.2, 200, 32).toNonIndexed(), false);
+
+// Optional: list your own files in models/models.json  ->  ["part1.stl", "https://.../x.stl"]
+async function loadManifest() {
+  try {
+    const r = await fetch('models/models.json');
+    if (!r.ok) return;
+    for (const f of await r.json()) await loadUrl(/^https?:/.test(f) ? f : 'models/' + f);
+  } catch (e) { /* no manifest - fine */ }
+}
+const qModel = new URLSearchParams(location.search).get('model');
+(async () => {
+  await loadManifest();
+  if (qModel) await loadUrl(qModel);
+  if (!current) showModel(0);
+  else showModel(models.length - 1);
+})();
+
+// ---------- Size / display options ----------
+let realSize = false, autoSpin = false;
+function applySize(scale) {
+  if (!current) return;
+  const s = scale ?? (realSize ? current.maxDim * 0.001 : DEFAULT_SIZE);
+  holder.scale.setScalar(THREE.MathUtils.clamp(s, MIN_SIZE * 0.05, MAX_SIZE));
+}
+function fmtDims() {
+  const d = current.dims.map((v) => (v >= 100 ? v.toFixed(0) : v.toFixed(1)));
+  return `${d[0]} x ${d[1]} x ${d[2]} (STL units, mm assumed) - ${Math.round(current.tris).toLocaleString()} triangles`;
+}
+function setWire(v) { material.wireframe = v; $('chkWire').checked = v; drawHud(); }
+function setSpin(v) { autoSpin = v; $('chkSpin').checked = v; drawHud(); }
+function setReal(v) { realSize = v; $('chkReal').checked = v; applySize(); drawHud(); }
+$('chkWire').onchange = (e) => setWire(e.target.checked);
+$('chkSpin').onchange = (e) => setSpin(e.target.checked);
+$('chkReal').onchange = (e) => setReal(e.target.checked);
+
+function setMsg(t) { $('msg').textContent = t; }
+
+// ---------- Floating info panel (HUD) ----------
+const hc = document.createElement('canvas'); hc.width = 1024; hc.height = 320;
+const hx = hc.getContext('2d');
+const hudTex = new THREE.CanvasTexture(hc); hudTex.colorSpace = THREE.SRGBColorSpace;
+const hud = new THREE.Mesh(
+  new THREE.PlaneGeometry(0.4, 0.125),
+  new THREE.MeshBasicMaterial({ map: hudTex, transparent: true, depthWrite: false, toneMapped: false })
+);
+hud.visible = false;
+scene.add(hud);
+function drawHud() {
+  if (!current) return;
+  hx.clearRect(0, 0, 1024, 320);
+  hx.fillStyle = 'rgba(10,16,28,.82)';
+  hx.beginPath(); hx.roundRect(4, 4, 1016, 312, 28); hx.fill();
+  hx.strokeStyle = '#6aa0ff'; hx.lineWidth = 4; hx.stroke();
+  hx.fillStyle = '#fff'; hx.font = 'bold 54px system-ui, sans-serif';
+  hx.fillText(current.name.slice(0, 28), 36, 80);
+  hx.font = '38px system-ui, sans-serif'; hx.fillStyle = '#b8c8e8';
+  const d = current.dims.map((v) => v.toFixed(v >= 100 ? 0 : 1));
+  hx.fillText(`${d[0]} x ${d[1]} x ${d[2]}  |  ${Math.round(current.tris).toLocaleString()} tris`, 36, 140);
+  hx.font = '30px system-ui, sans-serif'; hx.fillStyle = '#8fa3c4';
+  hx.fillText('Grip/trigger or pinch = grab  |  two hands = scale+rotate', 36, 205);
+  hx.fillText('Stick: rotate / scale   A spin  B wire  X recenter  Y real-size', 36, 245);
+  hx.fillText(`Stick-click: next model   [spin ${autoSpin ? 'on' : 'off'}  wire ${material.wireframe ? 'on' : 'off'}  real-size ${realSize ? 'on' : 'off'}]`, 36, 285);
+  hudTex.needsUpdate = true;
+}
+
+// ---------- XR input ----------
+const controllerModels = new XRControllerModelFactory();
+const handModels = new XRHandModelFactory();
+const grips = [], hands = [], inputSources = [null, null];
+const hs = [0, 1].map(() => ({ down: false, pinch: false, valid: false, pos: new THREE.Vector3(), quat: new THREE.Quaternion() }));
+
+for (let i = 0; i < 2; i++) {
+  const c = renderer.xr.getController(i);
+  c.addEventListener('connected', (e) => { inputSources[i] = e.data; });
+  c.addEventListener('disconnected', () => { inputSources[i] = null; });
+  scene.add(c);
+  const grip = renderer.xr.getControllerGrip(i);
+  grip.add(controllerModels.createControllerModel(grip));
+  scene.add(grip); grips.push(grip);
+  const hand = renderer.xr.getHand(i);
+  hand.add(handModels.createHandModel(hand, 'mesh'));
+  scene.add(hand); hands.push(hand);
+}
+
+const _a = new THREE.Vector3(), _b = new THREE.Vector3();
+function readHands() {
+  for (let i = 0; i < 2; i++) {
+    const h = hs[i], src = inputSources[i];
+    h.valid = false; h.down = false;
+    if (!src) { h.pinch = false; continue; }
+    if (src.hand) {
+      const j = hands[i].joints, th = j['thumb-tip'], ix = j['index-finger-tip'], wr = j['wrist'];
+      if (!th || !ix || !wr || !th.visible || !ix.visible) { h.pinch = false; continue; }
+      th.getWorldPosition(_a); ix.getWorldPosition(_b);
+      const d = _a.distanceTo(_b);
+      h.pinch = h.pinch ? d < PINCH_OFF : d < PINCH_ON;
+      h.pos.copy(_a).add(_b).multiplyScalar(0.5);
+      wr.getWorldQuaternion(h.quat);
+      h.valid = true; h.down = h.pinch;
+    } else if (grips[i].visible) {
+      grips[i].getWorldPosition(h.pos); grips[i].getWorldQuaternion(h.quat);
+      const gp = src.gamepad;
+      h.valid = true;
+      h.down = !!gp && gp.buttons.length > 1 && (gp.buttons[0].pressed || gp.buttons[1].pressed);
+    }
+  }
+}
+
+// Grab: one hand = holder follows the hand rigidly. Two hands = move + rotate + scale.
+let grabN = 0;
+const g1 = { off: new THREE.Matrix4(), idx: -1 };
+const g2 = { v0: new THREE.Vector3(), d0: 1, m0: new THREE.Vector3(), p0: new THREE.Vector3(), q0: new THREE.Quaternion(), s0: 1 };
+const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _one = new THREE.Vector3(1, 1, 1);
+const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3();
+
+function updateGrab() {
+  const act = [0, 1].filter((i) => hs[i].valid && hs[i].down);
+  if (act.length !== grabN || (act.length === 1 && act[0] !== g1.idx)) {
+    grabN = act.length;
+    holder.updateMatrix();
+    if (grabN === 1) {
+      g1.idx = act[0];
+      _m.compose(hs[g1.idx].pos, hs[g1.idx].quat, _one);
+      g1.off.copy(_m).invert().multiply(holder.matrix);
+    } else if (grabN === 2) {
+      g2.v0.subVectors(hs[1].pos, hs[0].pos);
+      g2.d0 = Math.max(g2.v0.length(), 0.02);
+      g2.v0.normalize();
+      g2.m0.addVectors(hs[0].pos, hs[1].pos).multiplyScalar(0.5);
+      g2.p0.copy(holder.position); g2.q0.copy(holder.quaternion); g2.s0 = holder.scale.x;
+    }
+  }
+  if (grabN === 1) {
+    const h = hs[g1.idx];
+    _m.compose(h.pos, h.quat, _one).multiply(g1.off);
+    _m.decompose(holder.position, holder.quaternion, _s);
+    holder.scale.setScalar(THREE.MathUtils.clamp(_s.x, MIN_SIZE * 0.05, MAX_SIZE));
+  } else if (grabN === 2) {
+    _v.subVectors(hs[1].pos, hs[0].pos);
+    const d = Math.max(_v.length(), 0.02);
+    _v.normalize();
+    const dq = _q.setFromUnitVectors(g2.v0, _v);
+    const s = THREE.MathUtils.clamp(g2.s0 * d / g2.d0, MIN_SIZE * 0.05, MAX_SIZE);
+    holder.quaternion.copy(dq).multiply(g2.q0);
+    holder.scale.setScalar(s);
+    const mid = _b.addVectors(hs[0].pos, hs[1].pos).multiplyScalar(0.5);
+    holder.position.copy(g2.p0).sub(g2.m0).applyQuaternion(dq).multiplyScalar(s / g2.s0).add(mid);
+  }
+}
+
+// Thumbsticks + face buttons (Quest Touch controllers)
+const prevBtn = [{}, {}];
+function pressed(i, idx) {
+  const gp = inputSources[i] && inputSources[i].gamepad;
+  const p = !!gp && !!gp.buttons[idx] && gp.buttons[idx].pressed;
+  const edge = p && !prevBtn[i][idx];
+  prevBtn[i][idx] = p;
+  return edge;
+}
+function readSticks(dt) {
+  for (let i = 0; i < 2; i++) {
+    const src = inputSources[i];
+    if (!src || src.hand || !src.gamepad) continue;
+    const ax = src.gamepad.axes, sx = ax[2] || 0, sy = ax[3] || 0;
+    const right = src.handedness === 'right';
+    if (Math.abs(sx) > 0.15 || Math.abs(sy) > 0.15) {
+      if (right) { // rotate
+        holder.rotateOnWorldAxis(_v.set(0, 1, 0), sx * 2.2 * dt);
+        holder.rotateOnWorldAxis(_v.set(1, 0, 0), sy * 2.2 * dt);
+      } else {     // scale (push up = bigger)
+        applySize(holder.scale.x * Math.exp(-sy * 1.2 * dt));
+      }
+    }
+    if (pressed(i, 3)) cycleModel(right ? 1 : -1);
+    if (right) {
+      if (pressed(i, 4)) setSpin(!autoSpin);
+      if (pressed(i, 5)) setWire(!material.wireframe);
+    } else {
+      if (pressed(i, 4)) placeInFront();
+      if (pressed(i, 5)) setReal(!realSize);
+    }
+  }
+}
+
+// ---------- Placement ----------
+const headPos = new THREE.Vector3(), headDir = new THREE.Vector3();
+function placeInFront() {
+  const cam = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera;
+  cam.getWorldPosition(headPos); cam.getWorldDirection(headDir);
+  headDir.y = 0; if (headDir.lengthSq() < 1e-4) headDir.set(0, 0, -1);
+  headDir.normalize();
+  const dist = Math.max(0.7, holder.scale.x * 0.9 + 0.35);
+  holder.position.copy(headPos).addScaledVector(headDir, dist);
+  holder.position.y = headPos.y - 0.1;
+  holder.quaternion.identity();
+}
+
+// ---------- Session handling ----------
+let needPlace = false, isAR = false;
+async function startXR(mode) {
+  const session = await navigator.xr.requestSession(mode, { optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'] });
+  isAR = mode === 'immersive-ar';
+  scene.background = isAR ? null : BG;
+  env.visible = !isAR;
+  controls.enabled = false;
+  await renderer.xr.setSession(session);
+  needPlace = true;
+  hud.visible = true;
+  session.addEventListener('end', () => {
+    scene.background = BG; env.visible = true; controls.enabled = true; hud.visible = false;
+    holder.position.set(0, 1.3, -0.6); holder.quaternion.identity(); applySize();
+    controls.target.copy(holder.position);
+    setMsg('Session ended');
+  });
+}
+async function initXR() {
+  if (!navigator.xr) { setMsg('WebXR not available here. Desktop preview works - use Quest Browser over HTTPS for VR/MR.'); return; }
+  const [vr, ar] = await Promise.all([
+    navigator.xr.isSessionSupported('immersive-vr').catch(() => false),
+    navigator.xr.isSessionSupported('immersive-ar').catch(() => false),
+  ]);
+  $('btnVR').disabled = !vr; $('btnAR').disabled = !ar;
+  $('btnVR').onclick = () => startXR('immersive-vr').catch((e) => setMsg('VR failed: ' + e.message));
+  $('btnAR').onclick = () => startXR('immersive-ar').catch((e) => setMsg('Passthrough failed: ' + e.message));
+  setMsg(vr || ar ? 'Load a model, then enter VR or Passthrough.' : 'No immersive session supported on this device (desktop preview only).');
+}
+initXR();
+
+// ---------- Main loop ----------
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.1);
+  const presenting = renderer.xr.isPresenting;
+  if (presenting) {
+    if (needPlace) { placeInFront(); needPlace = false; }
+    readHands();
+    readSticks(dt);
+    updateGrab();
+    const cam = renderer.xr.getCamera();
+    cam.getWorldPosition(headPos);
+    // info panel under the model, facing you
+    hud.position.copy(holder.position);
+    hud.position.y -= current.radius * holder.scale.x + 0.12;
+    hud.lookAt(headPos.x, hud.position.y, headPos.z);
+    hud.visible = grabN === 0;
+  } else {
+    controls.update();
+  }
+  if (autoSpin && grabN === 0) holder.rotateOnWorldAxis(_v.set(0, 1, 0), dt * 0.6);
+  renderer.render(scene, camera);
+});
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>
