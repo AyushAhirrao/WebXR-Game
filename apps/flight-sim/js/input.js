@@ -19,8 +19,10 @@ export class Input {
       const ctrl = renderer.xr.getController(i), grip = renderer.xr.getControllerGrip(i);
       ac.rig.add(ctrl, grip);
       ctrl.addEventListener('connected', (e) => {
-        const gp = e.data.gamepad, side = e.data.handedness;
-        if (!gp || (side !== 'left' && side !== 'right')) return;
+        const gp = e.data.gamepad; let side = e.data.handedness;
+        if (!gp) return;
+        if (side !== 'left' && side !== 'right') side = this.hands.left ? 'right' : 'left';
+        if (this.hands[side] && this.hands[side].ctrl !== ctrl) side = side === 'left' ? 'right' : 'left';
         this.hands[side] = { side, ctrl, grip, gp, held: null, gripDown: false, btn: {}, poke: null, startHand: new THREE.Vector3(), start: {}, lastPulse: 0, notch: 0, thrTick: 0, mesh: ac.hands[side], pos: new THREE.Vector3(), tip: new THREE.Vector3(), quat: new THREE.Quaternion() };
       });
       ctrl.addEventListener('disconnected', () => { for (const k of Object.keys(this.hands)) if (this.hands[k].ctrl === ctrl) { this.release(this.hands[k]); delete this.hands[k]; } });
@@ -65,12 +67,13 @@ export class Input {
     return flapsGrip(s.flapLever, out);
   }
   tryGrab(h) {
-    let best = null, bd = GRAB_REACH;
+    let best = null, bd = 1.2;
     for (const id of ['stick', 'throttle', 'flaps']) {
       if (this.st.held[id]) continue;
       const d = this.gripPoint(id, _p).distanceTo(h.pos); if (d < bd) { bd = d; best = id; }
     }
     if (!best) { this.pulse(h, 0.08, 20); return; }
+    if (bd > GRAB_REACH) this.pulse(h, 0.2, 25);
     h.held = best; this.st.held[best] = h; h.startHand.copy(h.pos);
     h.start = { roll: this.st.stickRoll, pitch: this.st.stickPitch, thr: this.flight.ctl.thr, flap: this.st.flapLever };
     h.thrTick = Math.round(this.flight.ctl.thr * 10); h.notch = Math.round(this.st.flapLever);
@@ -89,7 +92,7 @@ export class Input {
       this.localOf(h.grip, h.pos); h.quat.copy(_q);
       this.localOf(h.ctrl, h.tip);
       const b = gp.buttons, ax = gp.axes;
-      const grip = b[1] && b[1].value > 0.55, trig = b[0] ? b[0].value : 0;
+      const grip = !!b[1] && (b[1].value > 0.5 || b[1].pressed), trig = b[0] ? b[0].value : 0;
       const edge = (i) => { const v = !!(b[i] && b[i].pressed); const r = v && !h.btn[i]; h.btn[i] = v; return r; };
       if (grip && !h.gripDown) this.tryGrab(h);
       if (!grip && h.gripDown) this.release(h);

@@ -187,11 +187,14 @@ function drawButton(g, label, on, hot, w, h) {
 
 // ---------- assembly ----------
 export function buildInstruments(panelGroup, heightAt) {
+  const BEZEL = new THREE.MeshLambertMaterial({ color: 0x9aa0a8 }), BACK = new THREE.MeshBasicMaterial({ color: 0x050607 });
   const items = []; const buttons = [];
   const mk = (x, y, wm, hm, cw, ch, fn, hz = 12) => {
     const cv = newCanvas(cw, ch), g = cv.getContext('2d'), tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(wm, hm), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
     m.position.set(x, y, 0.001); panelGroup.add(m);
+    if (cw === 256) { const r = new THREE.Mesh(new THREE.TorusGeometry(wm / 2 + 0.003, 0.0045, 8, 48), BEZEL); r.position.set(x, y, 0.003); panelGroup.add(r); const bk = new THREE.Mesh(new THREE.CircleGeometry(wm / 2 + 0.006, 40), BACK); bk.position.set(x, y, -0.0005); panelGroup.add(bk); }
+    else { const bk = new THREE.Mesh(new THREE.BoxGeometry(wm + 0.012, hm + 0.012, 0.006), BEZEL); bk.position.set(x, y, -0.003); panelGroup.add(bk); }
     items.push({ g, tex, fn, cw, ch, period: 1 / hz, acc: Math.random() * 0.1 }); return m;
   };
   const D = 0.125, cols = [-0.50, -0.35, -0.20], rows = [0.315, 0.18];
