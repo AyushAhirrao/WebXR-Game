@@ -25,6 +25,10 @@ const flight = new Flight(heightAt, isPaved);
 const instruments = buildInstruments(ac.panel, heightAt);
 const sound = new Sound();
 
+// live controller readout inside the headset (helps diagnose input problems)
+const dcv = document.createElement('canvas'); dcv.width = 1024; dcv.height = 96; const dg = dcv.getContext('2d'), dtex = new THREE.CanvasTexture(dcv);
+const dmesh = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.06), new THREE.MeshBasicMaterial({ map: dtex, transparent: true, depthTest: false })); dmesh.position.set(0, -0.3, -0.9); dmesh.renderOrder = 998; dmesh.visible = false; camera.add(dmesh);
+let dbgLast = '', dbgT = 0;
 // ---------- sim state ----------
 const S = { view: 'cockpit', radarRange: 8, time: 0, lastAction: {}, bannerT: 0, look: { yaw: 0, pitch: 0 } };
 const instState = { time: 0, park: true, lights: false, flaps: 0, starting: false, running: true, view: 'cockpit', radarRange: 8, heightAt, flight };
@@ -115,7 +119,11 @@ renderer.setAnimationLoop(() => {
   if (!xr) {
     if (S.view === 'cockpit') { camera.rotation.set(S.look.pitch, S.look.yaw, 0, 'YXZ'); } else { camera.rotation.set(-0.12 + S.look.pitch * 0.5, S.look.yaw * 0.5, 0, 'YXZ'); }
     $('hud').textContent = hudText();
-  } else if (S.recenterIn > 0 && --S.recenterIn === 0) { input.recenter(); }
+  } else {
+    if (S.recenterIn > 0 && --S.recenterIn === 0) input.recenter();
+    dmesh.visible = true; dbgT += dt;
+    if (dbgT > 0.15 && input.debugText !== dbgLast) { dbgT = 0; dbgLast = input.debugText; dg.fillStyle = 'rgba(0,0,0,0.6)'; dg.fillRect(0, 0, 1024, 96); dg.fillStyle = '#8f8'; dg.font = 'bold 40px monospace'; dg.textAlign = 'center'; dg.textBaseline = 'middle'; dg.fillText(dbgLast, 512, 48); dtex.needsUpdate = true; }
+  }
 
   if (S.bannerT > 0) { S.bannerT -= dt; if (S.bannerT <= 0) { msgEl.style.opacity = 0; bmesh.visible = false; } }
   renderer.render(scene, camera);

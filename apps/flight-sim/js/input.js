@@ -23,7 +23,7 @@ export class Input {
         if (!gp) return;
         if (side !== 'left' && side !== 'right') side = this.hands.left ? 'right' : 'left';
         if (this.hands[side] && this.hands[side].ctrl !== ctrl) side = side === 'left' ? 'right' : 'left';
-        this.hands[side] = { side, ctrl, grip, gp, held: null, gripDown: false, btn: {}, poke: null, startHand: new THREE.Vector3(), start: {}, lastPulse: 0, notch: 0, thrTick: 0, mesh: ac.hands[side], pos: new THREE.Vector3(), tip: new THREE.Vector3(), quat: new THREE.Quaternion() };
+        this.hands[side] = { side, ctrl, grip, gp, src: e.data, held: null, gripDown: false, btn: {}, poke: null, startHand: new THREE.Vector3(), start: {}, lastPulse: 0, notch: 0, thrTick: 0, mesh: ac.hands[side], pos: new THREE.Vector3(), tip: new THREE.Vector3(), quat: new THREE.Quaternion() };
       });
       ctrl.addEventListener('disconnected', () => { for (const k of Object.keys(this.hands)) if (this.hands[k].ctrl === ctrl) { this.release(this.hands[k]); delete this.hands[k]; } });
     }
@@ -88,7 +88,7 @@ export class Input {
     let thumbRud = 0, brakeL = 0, brakeR = 0;
 
     for (const side in this.hands) {
-      const h = this.hands[side], gp = h.gp; if (!gp) continue;
+      const h = this.hands[side]; const gp = (h.src && h.src.gamepad) || h.gp; h.gp = gp; if (!gp) continue;
       this.localOf(h.grip, h.pos); h.quat.copy(_q);
       this.localOf(h.ctrl, h.tip);
       const b = gp.buttons, ax = gp.axes;
@@ -97,7 +97,9 @@ export class Input {
       if (grip && !h.gripDown) this.tryGrab(h);
       if (!grip && h.gripDown) this.release(h);
       h.gripDown = grip;
-      const sx = ax[2] || 0, sy = ax[3] || 0;
+      const dzs = (v) => (Math.abs(v) < 0.18 ? 0 : Math.sign(v) * (Math.abs(v) - 0.18) / 0.82);
+      const sx = dzs(ax[2] || 0), sy = dzs(ax[3] || 0);
+      h.dbg = `${side[0].toUpperCase()} grip ${(b[1] ? b[1].value : -1).toFixed(2)} trg ${trig.toFixed(2)} ${h.held || '-'}`;
       if (f.crashed && trig > 0.8 && !h.trigDown) this.onAction('rwy'); h.trigDown = trig > 0.8;
       // buttons
       const a = edge(4), bb = edge(5), sc = edge(3);
@@ -105,13 +107,13 @@ export class Input {
         if (a) { if (f.crashed) this.onAction('rwy'); else { c.park = !c.park; this.pulse(h, 0.4, 30); } }
         if (bb) this.onAction('view');
         if (sc) this.onAction('start');
-        if (Math.abs(sy) > 0.15 && !(h.held === 'stick')) { c.trim = clamp(c.trim - sy * 0.3 * dt, -1, 1); if (Math.floor(c.trim * 20) !== h.trimTick) { h.trimTick = Math.floor(c.trim * 20); this.pulse(h, 0.25, 15); } }
+        if (sy !== 0 && !(h.held === 'stick')) { c.trim = clamp(c.trim - sy * 0.3 * dt, -1, 1); if (Math.floor(c.trim * 20) !== h.trimTick) { h.trimTick = Math.floor(c.trim * 20); this.pulse(h, 0.25, 15); } }
         brakeR = trig;
       } else {
         if (a) { if (f.crashed) this.onAction('rwy'); else { st.lights = !st.lights; this.pulse(h, 0.3, 30); } }
         if (bb) this.onAction('center');
-        thumbRud = Math.abs(sx) > 0.05 ? sx : 0;
-        if (Math.abs(sy) > 0.15 && h.held !== 'throttle') c.thr = clamp(c.thr - sy * 0.35 * dt, 0, 1);
+        thumbRud = sx;
+        if (sy !== 0 && h.held !== 'throttle') c.thr = clamp(c.thr - sy * 0.35 * dt, 0, 1);
         brakeL = trig;
       }
       // held control
@@ -169,9 +171,10 @@ export class Input {
 
     // apply to aircraft
     c.ail = expo(st.stickRoll); c.elev = expo(st.stickPitch); c.rud = expo(st.rudder, 0.02);
-    c.brakeL = Math.max(brakeL, kbBrake); c.brakeR = Math.max(brakeR, kbBrake);
+    const bk = Math.max(brakeL, brakeR, kbBrake); c.brakeL = c.brakeR = bk;
     if (c.brakeL > 0.05 || c.brakeR > 0.05) c.park = false;
 
+    this.debugText = ['left', 'right'].map((k) => (this.hands[k] ? this.hands[k].dbg || (k[0].toUpperCase() + ' ?') : k[0].toUpperCase() + ' not connected')).join('   |   ');
     // one-shot flight events -> haptics
     for (const e of f.events) {
       if (e.type === 'touchdown') this.pulseAll(clamp(-e.vs / 4, 0.25, 1), 160);
