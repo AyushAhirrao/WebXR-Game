@@ -29,7 +29,15 @@ const sound = new Sound();
 const S = { view: 'cockpit', radarRange: 8, time: 0, lastAction: {}, bannerT: 0, look: { yaw: 0, pitch: 0 } };
 const instState = { time: 0, park: true, lights: false, flaps: 0, starting: false, running: true, view: 'cockpit', radarRange: 8, heightAt, flight };
 
-function banner(text, color = '#fff', secs = 4) { msgEl.textContent = text; msgEl.style.color = color; msgEl.style.opacity = 1; S.bannerT = secs; }
+// in-cockpit banner (visible in VR): a plane parented to the camera
+const bcv = document.createElement('canvas'); bcv.width = 1024; bcv.height = 256; const bg = bcv.getContext('2d'), btex = new THREE.CanvasTexture(bcv);
+const bmesh = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.2), new THREE.MeshBasicMaterial({ map: btex, transparent: true, depthTest: false })); bmesh.position.set(0, -0.12, -0.9); bmesh.renderOrder = 999; bmesh.visible = false; camera.add(bmesh);
+function banner(text, color = '#fff', secs = 4) {
+  msgEl.textContent = text; msgEl.style.color = color; msgEl.style.opacity = 1; S.bannerT = secs;
+  bg.clearRect(0, 0, 1024, 256); bg.fillStyle = 'rgba(0,0,0,0.65)'; bg.fillRect(0, 0, 1024, 256); bg.fillStyle = color; bg.font = 'bold 40px system-ui, sans-serif'; bg.textAlign = 'center'; bg.textBaseline = 'middle';
+  const words = text.split(' '), lines = []; let cur = ''; for (const w of words) { if ((cur + ' ' + w).length > 40) { lines.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w; } lines.push(cur);
+  lines.slice(0, 4).forEach((l, i, a) => bg.fillText(l, 512, 128 + (i - (a.length - 1) / 2) * 52)); btex.needsUpdate = true; bmesh.visible = true;
+}
 
 const input = new Input({
   renderer, camera, ac, flight, instruments,
@@ -91,8 +99,9 @@ renderer.setAnimationLoop(() => {
   // touchdown / crash banners (events are consumed by Input for haptics, so read before it)
   for (const e of flight.events) {
     if (e.type === 'touchdown') { const fpm = -e.vs * 196.85; banner(`Touchdown ${fpm.toFixed(0)} fpm — ${fpm < 150 ? 'greaser!' : fpm < 350 ? 'good landing' : fpm < 600 ? 'firm' : 'HARD'}`, fpm < 350 ? '#9f9' : fpm < 600 ? '#fd0' : '#f84', 4); }
-    if (e.type === 'crash') banner('CRASHED — ' + e.reason + '. Press RESET RUNWAY / RESET FINAL (or R / T).', '#f55', 30);
+    if (e.type === 'crash') { banner('CRASHED — ' + e.reason + '. Resetting on the runway…', '#f55', 6); S.crashResetIn = 5; }
   }
+  if (S.crashResetIn > 0 && (S.crashResetIn -= dt) <= 0) { flight.reset('runway'); input.st.lights = false; }
   input.update(dt, S.time, S.view);
 
   ac.root.position.copy(flight.pos); ac.root.quaternion.copy(flight.q);
@@ -109,7 +118,7 @@ renderer.setAnimationLoop(() => {
     $('hud').textContent = hudText();
   } else if (S.recenterIn > 0 && --S.recenterIn === 0) { input.recenter(); }
 
-  if (S.bannerT > 0) { S.bannerT -= dt; if (S.bannerT <= 0) msgEl.style.opacity = 0; }
+  if (S.bannerT > 0) { S.bannerT -= dt; if (S.bannerT <= 0) { msgEl.style.opacity = 0; bmesh.visible = false; } }
   renderer.render(scene, camera);
 });
 

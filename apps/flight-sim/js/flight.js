@@ -25,11 +25,12 @@ const A = {
 const GEAR = [
   { name: 'nose',  p: new THREE.Vector3(0, -1.25, -1.0),   k: 70000, d: 3800, steer: true,  brake: false },
   { name: 'mainL', p: new THREE.Vector3(-1.15, -1.25, 0.25), k: 95000, d: 5800, steer: false, brake: 'L' },
+  { name: 'tail', p: new THREE.Vector3(0, -0.05, 4.4), k: 45000, d: 4500, steer: false, brake: false, skid: true },
   { name: 'mainR', p: new THREE.Vector3(1.15, -1.25, 0.25),  k: 95000, d: 5800, steer: false, brake: 'R' },
 ];
 // Points that must not touch the ground
 const HARD = [
-  new THREE.Vector3(0, -0.1, -2.0), new THREE.Vector3(0, -0.05, 4.4),
+  new THREE.Vector3(0, -0.1, -2.0),
   new THREE.Vector3(-5.4, 0.75, 0.0), new THREE.Vector3(5.4, 0.75, 0.0), new THREE.Vector3(0, -0.95, 0.3),
 ];
 
@@ -177,7 +178,7 @@ export class Flight {
       const vlong = T.vc.dot(T.f), vlat = T.vc.dot(T.l);
       const paved = this.isPaved(T.pw.x, T.pw.z);
       let brake = 0; if (g.brake) brake = c.park ? 1 : (g.brake === 'L' ? c.brakeL : c.brakeR);
-      const mu = (paved ? 0.022 : 0.07) + brake * 0.65;
+      const mu = (paved ? 0.022 : 0.07) + brake * 0.65 + (g.skid ? 0.35 : 0);
       const Fx = -Nf * mu * clamp(vlong / 0.4, -1, 1);
       const Fy = -Nf * (paved ? 0.95 : 0.7) * clamp(vlat / 0.5, -1, 1);
       T.fg.set(0, Nf, 0).addScaledVector(T.f, Fx).addScaledVector(T.l, Fy);
