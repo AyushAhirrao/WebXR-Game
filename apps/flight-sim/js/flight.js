@@ -16,7 +16,7 @@ const A = {
   Ipitch: 1825, Iyaw: 2667, Iroll: 1285,
   CL0: 0.31, CLa: 4.6, CD0: 0.032, K: 0.054,
   Cm0: 0.02, Cma: -0.89, Cmq: -12.4, Cmde: -1.28,
-  Clb: -0.089, Clp: -0.47, Clr: 0.096, Clda: 0.178,
+  Clb: -0.11, Clp: -0.47, Clr: 0.096, Clda: 0.178,
   Cnb: 0.07, Cnr: -0.099, Cndr: 0.0657, Cnda: -0.053,
   CYb: -0.31, Pmax: 119000, etaProp: 0.8,
 };
@@ -147,8 +147,8 @@ export class Flight {
     const Cn = A.Cnb * beta + A.Cnr * r * A.b * k2V + A.Cndr * dr + A.Cnda * da;
     const buffet = sigma * (Math.sin(this.t * 37) * 0.6 + Math.sin(this.t * 23.3)) * 0.02;
     const M = qb * A.S * A.c * (Cm + buffet);
-    const N = qb * A.S * A.b * Cn - thrust * 0.012 * (1 - 0.8 * Math.min(1, V / 40));
-    const L = qb * A.S * A.b * (Cl + buffet * 1.5) - Pav / (Math.max(this.rpm, 700) * 0.10472) * 0.03;
+    const N = qb * A.S * A.b * Cn - thrust * 0.003 * (1 - 0.8 * Math.min(1, V / 40));
+    const L = qb * A.S * A.b * (Cl + buffet * 1.5) - Pav / (Math.max(this.rpm, 700) * 0.10472) * 0.008;
     const tb = T.tb.set(M, -N, -L);
     this.shake = sigma * Math.min(1, V / 25);
     this.aero = { alpha, beta, V, rho, CL, qb, sigma };

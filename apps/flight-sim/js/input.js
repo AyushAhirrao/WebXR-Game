@@ -5,7 +5,7 @@ import { STICK, THROTTLE, FLAPS, EYE, stickGrip, throttleGrip, flapsGrip } from 
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const expo = (x, dz = 0.03) => { const a = Math.abs(x); if (a < dz) return 0; const v = (a - dz) / (1 - dz); return Math.sign(x) * (0.55 * v + 0.45 * v * v * v); };
-const GRAB_REACH = 0.32, POKE_R = 0.05;
+const GRAB_REACH = 0.36, POKE_R = 0.05;
 const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _e = new THREE.Euler();
 
 export class Input {
@@ -95,16 +95,17 @@ export class Input {
       if (!grip && h.gripDown) this.release(h);
       h.gripDown = grip;
       const sx = ax[2] || 0, sy = ax[3] || 0;
+      if (f.crashed && trig > 0.8 && !h.trigDown) this.onAction('rwy'); h.trigDown = trig > 0.8;
       // buttons
       const a = edge(4), bb = edge(5), sc = edge(3);
       if (side === 'right') {
-        if (a) { c.park = !c.park; this.pulse(h, 0.4, 30); }
+        if (a) { if (f.crashed) this.onAction('rwy'); else { c.park = !c.park; this.pulse(h, 0.4, 30); } }
         if (bb) this.onAction('view');
         if (sc) this.onAction('start');
         if (Math.abs(sy) > 0.15 && !(h.held === 'stick')) { c.trim = clamp(c.trim - sy * 0.3 * dt, -1, 1); if (Math.floor(c.trim * 20) !== h.trimTick) { h.trimTick = Math.floor(c.trim * 20); this.pulse(h, 0.25, 15); } }
         brakeR = trig;
       } else {
-        if (a) { st.lights = !st.lights; this.pulse(h, 0.3, 30); }
+        if (a) { if (f.crashed) this.onAction('rwy'); else { st.lights = !st.lights; this.pulse(h, 0.3, 30); } }
         if (bb) this.onAction('center');
         thumbRud = Math.abs(sx) > 0.05 ? sx : 0;
         if (Math.abs(sy) > 0.15 && h.held !== 'throttle') c.thr = clamp(c.thr - sy * 0.35 * dt, 0, 1);
@@ -122,7 +123,7 @@ export class Input {
           c.thr = clamp(h.start.thr + (-dz) / (THROTTLE.zIdle - THROTTLE.zFull), 0, 1);
           const k = Math.round(c.thr * 10); if (k !== h.thrTick) { h.thrTick = k; this.pulse(h, k === 0 || k === 10 ? 0.7 : 0.22, 20); }
         } else {
-          const per = 0.087; let fl = clamp(h.start.flap + (-dz) / per, 0, 3);
+          const per = 0.075; let fl = clamp(h.start.flap + (-dz) / per, 0, 3);
           const n = Math.round(fl); st.flapLever = n + (fl - n) * 0.35;      // magnetic detents
           if (n !== h.notch) { h.notch = n; c.flaps = n; this.pulse(h, 0.75, 35); }
         }

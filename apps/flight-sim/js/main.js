@@ -44,8 +44,8 @@ const input = new Input({
   onAction: (id) => {
     const now = performance.now(); if (S.lastAction[id] && now - S.lastAction[id] < 450) return; S.lastAction[id] = now;
     const c = flight.ctl;
-    if (id === 'rwy') { flight.reset('runway'); input.st.lights = false; banner('Runway 36 — ready for takeoff. Full throttle, release brakes, rotate at ~55 kt.', '#9cf', 6); }
-    if (id === 'final') { flight.reset('final'); input.st.lights = false; banner('On final, 6 km out. Follow the ILS needles / PAPI. Flare at ~10 ft.', '#9cf', 6); }
+    if (id === 'rwy') { flight.reset('runway'); S.bannerT = 0.01; input.st.lights = false; banner('Runway 36 — ready for takeoff. Full throttle, release brakes, rotate at ~55 kt.', '#9cf', 6); }
+    if (id === 'final') { flight.reset('final'); S.bannerT = 0.01; input.st.lights = false; banner('On final, 6 km out. Follow the ILS needles / PAPI. Flare at ~10 ft.', '#9cf', 6); }
     if (id === 'view') { S.view = S.view === 'cockpit' ? 'chase' : 'cockpit'; applyView(); }
     if (id === 'center') { input.recenter(); }
     if (id === 'start') { flight.start(); if (flight.running) banner('Engine already running', '#ccc', 1.5); else banner('Starting engine…', '#9f9', 2.5); }
@@ -99,9 +99,8 @@ renderer.setAnimationLoop(() => {
   // touchdown / crash banners (events are consumed by Input for haptics, so read before it)
   for (const e of flight.events) {
     if (e.type === 'touchdown') { const fpm = -e.vs * 196.85; banner(`Touchdown ${fpm.toFixed(0)} fpm — ${fpm < 150 ? 'greaser!' : fpm < 350 ? 'good landing' : fpm < 600 ? 'firm' : 'HARD'}`, fpm < 350 ? '#9f9' : fpm < 600 ? '#fd0' : '#f84', 4); }
-    if (e.type === 'crash') { banner('CRASHED — ' + e.reason + '. Resetting on the runway…', '#f55', 6); S.crashResetIn = 5; }
+    if (e.type === 'crash') { banner('CRASHED — ' + e.reason + '. Press A / X (or trigger, or R) to restart on the runway.', '#f55', 600); }
   }
-  if (S.crashResetIn > 0 && (S.crashResetIn -= dt) <= 0) { flight.reset('runway'); input.st.lights = false; }
   input.update(dt, S.time, S.view);
 
   ac.root.position.copy(flight.pos); ac.root.quaternion.copy(flight.q);

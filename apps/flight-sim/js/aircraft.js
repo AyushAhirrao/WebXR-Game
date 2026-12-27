@@ -5,7 +5,7 @@ import * as THREE from 'three';
 export const EYE = new THREE.Vector3(-0.35, 0.42, -0.1);
 export const STICK = { pivot: new THREE.Vector3(-0.35, -0.62, -0.45), len: 0.56, maxAng: 0.30, range: 0.14 };
 export const THROTTLE = { x: 0.02, y: -0.22, zIdle: -0.44, zFull: -0.62 };
-export const FLAPS = { pivot: new THREE.Vector3(0.17, -0.5, -0.35), len: 0.30, angUp: 0.45, angStep: 0.30 };
+export const FLAPS = { pivot: new THREE.Vector3(0.20, -0.33, -0.30), len: 0.26, angUp: 0.45, angStep: 0.30 };
 export const PANEL_Z = -0.78;
 
 export function stickGrip(roll, pitch, out = new THREE.Vector3()) {
@@ -109,19 +109,17 @@ export function buildAircraft() {
   const shaft = cyl(0.008, 0.008, 0.5, grey, thr); shaft.rotation.x = Math.PI / 2; shaft.position.z = 0.25;
   const knob = new THREE.Mesh(new THREE.SphereGeometry(0.035, 14, 10), dark); thr.add(knob);
   const knobTip = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), red); knobTip.position.z = -0.03; thr.add(knobTip);
-  // mixture (decorative, full rich)
-  const mix = new THREE.Group(); mix.position.set(0.1, -0.22, -0.56); cockpit.add(mix);
-  const ms = cyl(0.007, 0.007, 0.3, grey, mix); ms.rotation.x = Math.PI / 2; ms.position.z = -0.1; const mk = new THREE.Mesh(new THREE.SphereGeometry(0.03, 12, 8), M(0xc0392b)); mk.position.z = -0.01; mix.add(mk);
-  // flap lever + gate plate
+  // flap lever (red, with label plate facing the pilot)
   const fl = new THREE.Group(); fl.position.copy(FLAPS.pivot); cockpit.add(fl); parts.flapLever = fl;
-  cyl(0.01, 0.01, FLAPS.len, grey, fl).position.y = FLAPS.len / 2;
-  box(0.05, 0.05, 0.05, dark, 0, FLAPS.len, 0, fl);
-  const plate = box(0.012, 0.3, 0.3, trim, FLAPS.pivot.x + 0.04, FLAPS.pivot.y + 0.16, FLAPS.pivot.z, cockpit);
-  const plateTex = new THREE.CanvasTexture(Object.assign(document.createElement('canvas'), { width: 128, height: 128 }));
-  { const g = plateTex.image.getContext('2d'); g.fillStyle = '#222'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#fff'; g.font = 'bold 20px sans-serif'; g.textAlign = 'center';
-    for (let i = 0; i < 4; i++) g.fillText(['UP', '10', '20', '30'][i], 64, 28 + i * 25 + 0); plateTex.needsUpdate = true; }
-  const plateFace = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.3), new THREE.MeshBasicMaterial({ map: plateTex })); plateFace.rotation.y = Math.PI / 2; plateFace.position.set(FLAPS.pivot.x + 0.0465, FLAPS.pivot.y + 0.16, FLAPS.pivot.z); cockpit.add(plateFace);
-  plateFace.scale.set(0.6, 0.6, 1); plateFace.position.z -= 0.0; plateFace.position.y = FLAPS.pivot.y + 0.17;
+  const redM = M(0xe02020);
+  cyl(0.012, 0.012, FLAPS.len, redM, fl).position.y = FLAPS.len / 2;
+  box(0.07, 0.045, 0.045, redM, 0, FLAPS.len + 0.02, 0, fl);
+  box(0.09, 0.02, 0.2, dark, FLAPS.pivot.x, FLAPS.pivot.y + 0.005, FLAPS.pivot.z, cockpit);   // slot base
+  const plateCv = document.createElement('canvas'); plateCv.width = 128; plateCv.height = 256; const plateTex = new THREE.CanvasTexture(plateCv);
+  { const g = plateCv.getContext('2d'); g.fillStyle = '#15181c'; g.fillRect(0, 0, 128, 256); g.fillStyle = '#fff'; g.font = 'bold 30px sans-serif'; g.textAlign = 'center'; g.fillText('FLAPS', 64, 36);
+    g.font = 'bold 34px sans-serif'; ['UP', '10', '20', '30'].forEach((t, i) => g.fillText(t, 64, 90 + i * 48)); plateTex.needsUpdate = true; }
+  const plateFace = new THREE.Mesh(new THREE.PlaneGeometry(0.09, 0.18), new THREE.MeshBasicMaterial({ map: plateTex }));
+  plateFace.rotation.y = -Math.PI / 2; plateFace.position.set(FLAPS.pivot.x - 0.06, FLAPS.pivot.y + 0.1, FLAPS.pivot.z); cockpit.add(plateFace);
   // trim wheel (decorative, rotates)
   const tw = new THREE.Group(); tw.position.set(0.3, -0.38, -0.3); cockpit.add(tw); parts.trimWheel = tw;
   const twm = cyl(0.06, 0.06, 0.03, dark, tw); twm.rotation.z = Math.PI / 2; box(0.034, 0.012, 0.08, red, 0, 0.05, 0, tw);
