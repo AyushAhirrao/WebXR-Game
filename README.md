@@ -5,6 +5,7 @@ A launcher (`index.html`) plus separate WebXR apps built with three.js, each in 
 | App | Folder | What it does |
 |---|---|---|
 | STL Viewer XR | `apps/stl-viewer/` | Float a CAD `.stl` model in your room (VR or passthrough). |
+| Cockpit Flight Sim XR | `apps/flight-sim/` | Cessna-class flight sim: grab the stick, throttle and flaps with the controllers (haptics), runway 36 + ILS/PAPI, radar, gauges. |
 | Orb Puncher XR | `apps/orb-puncher/` | Punch orbs with hands or controllers. |
 
 To add an app: create `apps/<name>/index.html` and add an entry to the `APPS` list in the root `index.html`.
@@ -35,3 +36,7 @@ python3 -m http.server 8000
 ```
 
 Open `http://localhost:8000`. For the Quest over USB: `adb reverse tcp:8000 tcp:8000`, then open `http://localhost:8000` in the Quest Browser (`localhost` counts as a secure context).
+
+## Flight Sim controls
+
+Open `apps/flight-sim/` for the full control list. In VR: **grip** grabs the nearest control (stick / throttle / flap lever; your hand snaps onto it), left thumbstick = rudder, right thumbstick = trim, triggers = toe brakes, **A** parking brake, **B** view, **X** landing light, **Y** re-centre, poke the panel buttons with the controller tip. Desktop: arrows, W/S, A/D, F/V, R/T (see the start screen). The aircraft is modelled procedurally (no external model files).

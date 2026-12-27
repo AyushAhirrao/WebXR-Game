@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cockpit Flight Sim XR</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b1020; color: #fff; font-family: system-ui, sans-serif; overflow: hidden; }
+  canvas { display: block; }
+  #back { position: fixed; top: 10px; left: 12px; color: #8ab4ff; z-index: 11; font-size: 14px; text-decoration: none; }
+  #ui { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; background: rgba(5,8,18,.72); }
+  #card { max-width: 760px; margin: 16px; padding: 26px 30px; background: #121a2e; border: 2px solid #2a3a62; border-radius: 18px; max-height: 92vh; overflow: auto; }
+  h1 { margin: 0 0 4px; font-size: 28px; } p.sub { margin: 0 0 16px; opacity: .7; }
+  .btns { display: flex; gap: 12px; flex-wrap: wrap; margin: 14px 0 18px; }
+  button { font-size: 18px; padding: 14px 22px; border-radius: 12px; border: 2px solid #fff; background: #1d2a4a; color: #fff; cursor: pointer; }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  table { border-collapse: collapse; font-size: 14px; width: 100%; } td { padding: 4px 8px; border-top: 1px solid #25324f; vertical-align: top; } td:first-child { white-space: nowrap; color: #9bc; width: 34%; }
+  h3 { margin: 14px 0 4px; font-size: 15px; color: #8ab4ff; }
+  #msg { position: fixed; top: 44px; left: 0; right: 0; text-align: center; font-size: 20px; font-weight: 600; z-index: 9; text-shadow: 0 2px 6px #000; opacity: 0; transition: opacity .4s; padding: 0 16px; pointer-events: none; }
+  #hud { position: fixed; bottom: 10px; left: 0; right: 0; text-align: center; font: 13px ui-monospace, monospace; z-index: 9; text-shadow: 0 1px 3px #000; pointer-events: none; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<a id="back" href="../../index.html">&larr; Apps</a>
+<div id="msg"></div>
+<div id="hud"></div>
+<div id="ui"><div id="card">
+  <h1>✈ Cockpit Flight Sim XR</h1>
+  <p class="sub">Cessna-class single-engine aircraft · Runway 36 with ILS + PAPI · real stick, throttle and flap lever you grab in VR</p>
+  <div class="btns"><button id="btnVR" disabled>Enter VR</button><button id="btnDesktop">Fly on desktop</button></div>
+
+  <h3>VR controllers (Quest)</h3>
+  <table>
+    <tr><td>Grip (squeeze)</td><td>Hold the nearest control: <b>stick</b> (centre-left), <b>throttle</b> (centre console), <b>flap lever</b> (right of throttle). Your virtual hand snaps onto it; move your real hand from where you grabbed to deflect it. Release = stick springs back, throttle and flaps stay put.</td></tr>
+    <tr><td>Stick</td><td>Push/pull = pitch, move left/right = roll. Buzzes at the stops and at the centre detent; shakes with engine, runway bumps and stall buffet.</td></tr>
+    <tr><td>Throttle</td><td>Push forward = more power; clicks every 10%. Flaps click at 0/10/20/30°.</td></tr>
+    <tr><td>Left thumbstick</td><td>Left/right = rudder and nose-wheel steering. Up/down = fine throttle.</td></tr>
+    <tr><td>Right thumbstick</td><td>Up/down = pitch trim (nose down / nose up).</td></tr>
+    <tr><td>Triggers</td><td>Left trigger = left toe brake, right trigger = right toe brake.</td></tr>
+    <tr><td>A (right) / B (right)</td><td>Parking brake / switch cockpit ↔ chase view.</td></tr>
+    <tr><td>X (left) / Y (left)</td><td>Landing light / re-centre your seat position.</td></tr>
+    <tr><td>Right stick click</td><td>Start engine.</td></tr>
+    <tr><td>Poke the panel</td><td>Touch the buttons under the gauges with the tip of a controller: START, PARK BRAKE, LAND LIGHT, RADAR RANGE, RESET RUNWAY, RESET FINAL, VIEW, RE-CENTER.</td></tr>
+  </table>
+
+  <h3>Desktop keyboard</h3>
+  <table>
+    <tr><td>↑ / ↓ , ← / →</td><td>Stick: push / pull, roll left / right</td></tr>
+    <tr><td>W / S</td><td>Throttle up / down</td></tr>
+    <tr><td>A / D</td><td>Rudder left / right</td></tr>
+    <tr><td>F / V</td><td>Flaps down / up</td></tr>
+    <tr><td>[ / ]</td><td>Trim nose down / up</td></tr>
+    <tr><td>B / P</td><td>Toe brakes (hold) / parking brake</td></tr>
+    <tr><td>L, I, M, C</td><td>Landing light, start engine, radar range, chase view</td></tr>
+    <tr><td>R / T</td><td>Reset on runway / reset on 6 km final</td></tr>
+    <tr><td>Mouse drag</td><td>Look around</td></tr>
+  </table>
+
+  <h3>Flying tips</h3>
+  <p style="font-size:14px;opacity:.85;margin:4px 0 0">Takeoff: release the parking brake (A), flaps 10°, full throttle, keep it straight with the left thumbstick, rotate (pull) at 55 kt, climb at ~75 kt. Landing: aim for ~65 kt with 20–30° flaps, 3° glideslope (PAPI two white / two red; ILS needles centred), throttle to idle over the threshold, flare gently, touch down, brakes.</p>
+</div></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
