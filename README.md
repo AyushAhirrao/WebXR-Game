@@ -10,6 +10,15 @@ A launcher (`index.html`) plus separate WebXR apps built with three.js, each in 
 
 To add an app: create `apps/<name>/index.html` and add an entry to the `APPS` list in the root `index.html`.
 
+## Web links
+
+| Page | URL |
+|---|---|
+| All apps (index) | https://ayushahirrao.github.io/WebXR-Game/ |
+| SkyForge XR Flight Sim | https://ayushahirrao.github.io/FlightXR-SIM/ |
+| STL Viewer XR | https://ayushahirrao.github.io/WebXR-Game/apps/stl-viewer/ |
+| Orb Puncher XR | https://ayushahirrao.github.io/WebXR-Game/apps/orb-puncher/ |
+
 ## Play on Meta Quest
 
 WebXR needs HTTPS, so opening files directly won't work on the headset.
