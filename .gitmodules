@@ -1,0 +1,4 @@
+[submodule "apps/flight-sim"]
+	path = apps/flight-sim
+	url = git@github.com:AyushAhirrao/FlightXR-SIM.git
+	branch = main
